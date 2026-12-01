@@ -1,0 +1,12 @@
+# 대기열 등록 경로 측정용 override. 기본 docker-compose.yml 위에 얹어서 쓴다.
+#   docker compose -f docker-compose.yml -f docker-compose.perf.yml up -d
+# 재설계 전후 측정 조건이 같다는 것을 "이 파일이 안 바뀌었다"로 보이기 위해 측정 설정은 여기에만 둔다.
+services:
+  app:
+    environment:
+      - SPRING_PROFILES_ACTIVE=perf
+      - JAVA_TOOL_OPTIONS=${PERF_JAVA_OPTS:--Xms1g -Xmx1g}
+
+  redis:
+    # 영속화를 명시적으로 끈다 (재설계 전제: Redis 재시작 시 대기 순번은 사라진다)
+    command: [ "redis-server", "--save", "", "--appendonly", "no" ]
