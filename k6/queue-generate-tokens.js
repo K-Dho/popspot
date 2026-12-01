@@ -11,6 +11,11 @@
  * 사용법 (JWT_SECRET을 커맨드라인에 직접 입력할 필요 없음):
  *   node queue-generate-tokens.js
  * -> backend/.env 에서 JWT_SECRET을 자동으로 읽어옴
+ *
+ * 대기열 등록 기준선 측정용 (환경 변수를 주면 그룹 하나만 생성):
+ *   TOKEN_START=1000001 TOKEN_COUNT=20000 node queue-generate-tokens.js
+ *   - TOKEN_OUT 기본값: k6/tokens/enqueue-tokens.json
+ *   - 등록만 재는 측정은 users 행이 필요 없으므로 시드 유저와 겹치지 않는 큰 id를 쓴다
  */
 
 const path = require('path');
@@ -58,11 +63,26 @@ function generateGroup(range) {
   return result;
 }
 
-const gatedTokens = generateGroup(GATED_RANGE);
-const baselineTokens = generateGroup(BASELINE_RANGE);
-
 const outDir = path.join(__dirname, 'tokens');
 fs.mkdirSync(outDir, { recursive: true });
+
+if (process.env.TOKEN_START || process.env.TOKEN_COUNT) {
+  const start = Number(process.env.TOKEN_START || 1000001);
+  const count = Number(process.env.TOKEN_COUNT);
+  if (!Number.isInteger(start) || !Number.isInteger(count) || count <= 0) {
+    console.error('TOKEN_START, TOKEN_COUNT는 양의 정수여야 합니다.');
+    process.exit(1);
+  }
+  const outFile = process.env.TOKEN_OUT || path.join(outDir, 'enqueue-tokens.json');
+  const tokens = generateGroup({ start, end: start + count - 1 });
+  fs.writeFileSync(outFile, JSON.stringify(tokens));
+  console.log(`${tokens.length}개 (userId ${start} ~ ${start + count - 1}) -> ${outFile}`);
+  console.log(`토큰 만료: 발급 후 ${ACCESS_TOKEN_VALIDITY_SECONDS / 60}분`);
+  process.exit(0);
+}
+
+const gatedTokens = generateGroup(GATED_RANGE);
+const baselineTokens = generateGroup(BASELINE_RANGE);
 
 fs.writeFileSync(
     path.join(outDir, 'tokens-gated.json'),
