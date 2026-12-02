@@ -49,11 +49,18 @@ public class PopupQueueEntry extends BaseEntity {
 
     public static PopupQueueEntry waiting(Long userId, Long popupId, Long seq) {
         PopupQueueEntry entry = new PopupQueueEntry(userId, popupId, seq);
-        entry.dedupKey = popupId + ":" + userId;
+        entry.dedupKey = dedupKeyOf(popupId, userId);
         return entry;
     }
 
+    // 좀비 조회도 이 키로 유니크 인덱스를 탄다.
+    public static String dedupKeyOf(Long popupId, Long userId) {
+        return popupId + ":" + userId;
+    }
+
+    // 운영 admitOne 쿼리와 같게 dedup_key 를 비운다.
     public void admit() {
         this.status = QueueEntryStatus.ADMITTED;
+        this.dedupKey = null;
     }
 }

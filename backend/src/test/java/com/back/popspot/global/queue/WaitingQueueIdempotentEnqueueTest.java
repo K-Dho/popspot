@@ -128,12 +128,52 @@ class WaitingQueueIdempotentEnqueueTest extends IntegrationTestSupport {
         List<PopupQueueEntry> admitted = repo.findByPopupIdAndStatusOrderBySeqAsc(POPUP_A, QueueEntryStatus.ADMITTED);
         assertThat(admitted).hasSize(1);
         assertThat(admitted.get(0).getDedupKey()).isNull();
+        long admittedSeq = admitted.get(0).getSeq();
 
         // 재진입
         queueService.enqueue(POPUP_A, userId, END_AT);
 
-        assertThat(repo.findByPopupIdAndStatusOrderBySeqAsc(POPUP_A, QueueEntryStatus.WAITING)).hasSize(1);
+        List<PopupQueueEntry> rejoined = repo.findByPopupIdAndStatusOrderBySeqAsc(POPUP_A, QueueEntryStatus.WAITING);
+        assertThat(rejoined).hasSize(1);
         assertThat(repo.findByPopupIdAndStatusOrderBySeqAsc(POPUP_A, QueueEntryStatus.ADMITTED)).hasSize(1);
+        // 좀비로 잡혔다면 INSERT 없이 끝나므로, 재진입 행은 새로 발급된 seq 를 가져야 한다
+        assertThat(rejoined.get(0).getSeq()).isEqualTo(admittedSeq + 1);
+    }
+
+    // ── 3-b. admit() 으로 만든 ADMITTED 행 → 유니크 충돌 없이 재진입 ────────────
+
+    @Test
+    @DisplayName("admit() 으로 만든 ADMITTED 행이 있어도 → 유니크 충돌 없이 새 seq 로 WAITING 생성")
+    void admit_메서드로_만든_ADMITTED_행_재진입_가능() {
+        String userId = "50008";
+        PopupQueueEntry admittedEntry = PopupQueueEntry.waiting(Long.parseLong(userId), POPUP_A, 1L);
+        admittedEntry.admit();
+        repo.save(admittedEntry);
+        redisTemplate.opsForValue().set(RedisKeys.popupQueueSeq(POPUP_A), "1");
+
+        queueService.enqueue(POPUP_A, userId, END_AT);
+
+        List<PopupQueueEntry> waiting = repo.findByPopupIdAndStatusOrderBySeqAsc(POPUP_A, QueueEntryStatus.WAITING);
+        assertThat(waiting).hasSize(1);
+        assertThat(waiting.get(0).getSeq()).isEqualTo(2L);
+        assertThat(repo.findByPopupIdAndStatusOrderBySeqAsc(POPUP_A, QueueEntryStatus.ADMITTED)).hasSize(1);
+    }
+
+    // ── 3-c. 좀비(DB WAITING + ZSET 누락) → 저장된 seq 로 재등록 ──────────────
+
+    @Test
+    @DisplayName("좀비 WAITING 행(seq 5) + ZSET 누락 → 새 INSERT 없이 seq 5 로 ZSET 재등록")
+    void 좀비_행_저장된_seq로_ZSET_재등록() {
+        String userId = "50007";
+        repo.save(PopupQueueEntry.waiting(Long.parseLong(userId), POPUP_A, 5L));
+        redisTemplate.opsForValue().set(RedisKeys.popupQueueSeq(POPUP_A), "5");
+
+        queueService.enqueue(POPUP_A, userId, END_AT);
+
+        assertThat(redisTemplate.opsForZSet().score(RedisKeys.popupWaitingQueue(POPUP_A), userId)).isEqualTo(5.0);
+        assertThat(repo.findByPopupIdAndStatusOrderBySeqAsc(POPUP_A, QueueEntryStatus.WAITING)).hasSize(1);
+        // 새 행을 만들었다면 INCR 로 seq 를 발급했을 것이다
+        assertThat(redisTemplate.opsForValue().get(RedisKeys.popupQueueSeq(POPUP_A))).isEqualTo("5");
     }
 
     // ── 4. 다른 팝업 동일 유저 → 각각 독립적으로 WAITING 가능 ────────────────

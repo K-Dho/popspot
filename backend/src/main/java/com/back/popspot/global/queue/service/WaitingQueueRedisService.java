@@ -127,8 +127,9 @@ public class WaitingQueueRedisService {
 		// (ZSET 등록 누락 또는 ZSET 키 유실)
 		// 복구는 이 분기뿐이며, 유저가 상세(GET /popups/{id})에 재진입해야 실행된다.
 		// 새 seq 를 발급하면 대기열 맨 뒤로 밀리므로, 행에 저장된 seq 를 그대로 재등록한다.
+		// dedup_key 는 WAITING 행에만 채워지므로 유니크 인덱스로 그 유저의 WAITING 행 하나만 읽는다.
 		Optional<PopupQueueEntry> orphan = popupQueueEntryRepository
-			.findByUserIdAndPopupIdAndStatus(userIdLong, popupId, QueueEntryStatus.WAITING);
+			.findByDedupKeyAndStatus(PopupQueueEntry.dedupKeyOf(popupId, userIdLong), QueueEntryStatus.WAITING);
 		if (orphan.isPresent()) {
 			Long orphanSeq = orphan.get().getSeq();
 			log.warn("좀비 대기 행 감지 — ZSET 재등록: popupId={}, userId={}, seq={}", popupId, userId, orphanSeq);

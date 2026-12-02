@@ -36,7 +36,8 @@ public interface PopupQueueEntryRepository extends JpaRepository<PopupQueueEntry
     );
 
     // enqueue 사전체크 전용 — WAITING 중복 방지 + 좀비(ZSET 누락) 복구 시 기존 seq 재사용
-    Optional<PopupQueueEntry> findByUserIdAndPopupIdAndStatus(Long userId, Long popupId, QueueEntryStatus status);
+    // dedup_key 유니크 인덱스(uq_pqe_dedup_key)로 최대 한 행만 읽는다.
+    Optional<PopupQueueEntry> findByDedupKeyAndStatus(String dedupKey, QueueEntryStatus status);
 
     // 복구 전용 — WAITING 행을 seq 오름차순으로 조회
     List<PopupQueueEntry> findByPopupIdAndStatusOrderBySeqAsc(Long popupId, QueueEntryStatus status);
