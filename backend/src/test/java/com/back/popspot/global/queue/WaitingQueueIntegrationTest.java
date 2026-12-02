@@ -90,7 +90,7 @@ class WaitingQueueIntegrationTest extends IntegrationTestSupport {
 		redisTemplate.delete(RedisKeys.admissionSchedulerLockKey());
 
 		// 스레드풀 테스트(검증1)는 @Transactional 롤백이 자식 스레드까지 미치지 않아 DB에 커밋된 행이 남는다.
-		// findByUserIdAndPopupIdAndStatus 사전체크가 stale 행을 읽으면 이후 enqueue가 그 행의 옛 seq로 재등록하므로,
+		// findByDedupKeyAndStatus 사전체크가 stale 행을 읽으면 이후 enqueue가 그 행의 옛 seq로 재등록하므로,
 		// 매 테스트 전후에 TEST_POPUP_ID 관련 DB 행을 직접 삭제한다.
 		popupQueueEntryRepository.deleteAllInBatch();
 	}
